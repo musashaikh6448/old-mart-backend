@@ -11,6 +11,13 @@ dotenv.config();
 import { mongoose } from "mongoose";
 
 import { getOneProductService } from "../services/productServices.js";
+import OtpModel from "../models/otpModel.js";
+import {
+  generateAndSendOtpService,
+  verifyOtpService,
+  sendOrderSmsViaFast2SMS,
+} from "../services/smsService.js";
+
 
 let orderCounter = 10001;
 const generateOrderId = () => {
@@ -96,13 +103,84 @@ const sendMessage = async (senderNumber, recipientNumber, _id) => {
   }
 };
 
+export const sendCheckoutOtp = async (req, res) => {
+  try {
+    const { mobileNumber } = req.body;
+    if (!mobileNumber) {
+      return res.status(400).json({
+        success: false,
+        message: "Mobile number is required to send OTP",
+      });
+    }
+
+    const result = await generateAndSendOtpService(mobileNumber);
+    return res.status(200).json({
+      success: true,
+      message: result.message,
+    });
+  } catch (error) {
+    console.error("Error in sendCheckoutOtp:", error);
+    return res.status(400).json({
+      success: false,
+      message: error.message || "Failed to send OTP",
+    });
+  }
+};
+
+export const verifyCheckoutOtp = async (req, res) => {
+  try {
+    const { mobileNumber, otp } = req.body;
+    if (!mobileNumber || !otp) {
+      return res.status(400).json({
+        success: false,
+        message: "Both mobile number and OTP are required",
+      });
+    }
+
+    const result = await verifyOtpService(mobileNumber, otp);
+    return res.status(200).json({
+      success: true,
+      verified: true,
+      message: result.message,
+    });
+  } catch (error) {
+    console.error("Error in verifyCheckoutOtp:", error);
+    return res.status(400).json({
+      success: false,
+      message: error.message || "Failed to verify OTP",
+    });
+  }
+};
+
+
 export const addOrder = async (req, res) => {
   try {
+    const { mobileNumber, otp } = req.body;
+    const cleanNumber = mobileNumber
+      ? String(mobileNumber).replace(/[^0-9]/g, "").slice(-10)
+      : null;
+
+    // Optional direct OTP verification if otp passed with order payload
+    if (otp && cleanNumber) {
+      const otpRecord = await OtpModel.findOne({
+        mobileNumber: cleanNumber,
+      }).sort({ createdAt: -1 });
+
+      if (!otpRecord || otpRecord.otp !== String(otp).trim()) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid or expired OTP. Please verify your number.",
+        });
+      }
+      otpRecord.verified = true;
+      await otpRecord.save();
+    }
+
     // Generate a unique order ID
-    const uniqueOrderID = generateOrderId(); // Assuming generateOrderId is defined elsewhere
+    const uniqueOrderID = generateOrderId();
 
     // Save the order
-    const status = await saveOrder({ orderId: uniqueOrderID, ...req.body }); // Assuming saveOrder is defined elsewhere
+    const status = await saveOrder({ orderId: uniqueOrderID, ...req.body });
 
     // Check if the order was successfully saved
     if (status.success) {
@@ -112,6 +190,9 @@ export const addOrder = async (req, res) => {
 
       // Send order confirmation message to the customer
       await sendMessage(mobileNumber, mobileNumber, _id);
+
+      // Send Fast2SMS order notification
+      await sendOrderSmsViaFast2SMS(mobileNumber, uniqueOrderID);
 
       // Send order confirmation message to junaid sir and umair sir
       for (const additionalNumber of additionalNumbers) {
@@ -136,6 +217,7 @@ export const addOrder = async (req, res) => {
     res.status(500).json({ success: false, message: error.message });
   }
 };
+
 
 export const getAllOrder = async (req, res) => {
   try {

@@ -1,4 +1,5 @@
 import aws from "aws-sdk";
+import xlsx from "xlsx";
 import {
   addProductSerivce,
   dealOfTheDayService,
@@ -8,6 +9,7 @@ import {
   productUpdateService,
   getCategoriesService,
   getApprovedProductService,
+  bulkAddProductsService,
 } from "../services/productServices.js";
 import dotenv from "dotenv";
 import UserModel from "../models/userModel.js";
@@ -191,6 +193,52 @@ export const getApprovedProduct = async (req, res) => {
     res.status(500).json({
       success: false,
       message: "Error retrieving approved products",
+    });
+  }
+};
+
+export const bulkImportProducts = async (req, res) => {
+  try {
+    let products = [];
+    const mobileNumber = req.user?.userId || "0000000000";
+
+    if (req.file) {
+      const workbook = xlsx.read(req.file.buffer, { type: "buffer" });
+      const firstSheetName = workbook.SheetNames[0];
+      const worksheet = workbook.Sheets[firstSheetName];
+      products = xlsx.utils.sheet_to_json(worksheet);
+    } else if (Array.isArray(req.body.products)) {
+      products = req.body.products;
+    } else if (Array.isArray(req.body)) {
+      products = req.body;
+    } else {
+      return res.status(400).json({
+        success: false,
+        message: "No file or product list received for bulk import",
+      });
+    }
+
+    if (!products || products.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: "Uploaded file is empty or cannot be read",
+      });
+    }
+
+    const result = await bulkAddProductsService(products, mobileNumber);
+
+    res.status(201).json({
+      success: true,
+      message: `Successfully added ${result.count} product(s)!`,
+      count: result.count,
+      errors: result.errors,
+      products: result.products,
+    });
+  } catch (error) {
+    console.error("Error in bulkImportProducts controller:", error);
+    res.status(500).json({
+      success: false,
+      message: error.message || "Failed to bulk import products",
     });
   }
 };

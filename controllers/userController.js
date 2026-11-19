@@ -1,4 +1,13 @@
-import { createUserService, loginService, getUsersService, updateUserServiceById, deleteUserService, getOneUserService } from "../services/userService.js";
+import {
+  createUserService,
+  loginService,
+  sendLoginOtpService,
+  loginWithOtpService,
+  getUsersService,
+  updateUserServiceById,
+  deleteUserService,
+  getOneUserService,
+} from "../services/userService.js";
 import jwt from 'jsonwebtoken';
 
 // Controller function to create a new user 
@@ -31,9 +40,6 @@ const createUser = async (req, res) => {
       return res.status(500).json({ error: 'Internal Server Error' });
     }
   };
-  
-
- 
 
 // Controller function to handle user login
 const loginUser = async (req, res) => {
@@ -42,8 +48,6 @@ const loginUser = async (req, res) => {
 
         // Use the loginService from userService to authenticate the user
         const result = await loginService(loginData);
-
-
 
         // Check if login was successful
         if (result.success) {
@@ -56,6 +60,53 @@ const loginUser = async (req, res) => {
         res.status(500).json({ error: 'Internal Server Error' });
     }
 };
+
+// Controller to send OTP for mobile number login
+const sendLoginOtp = async (req, res) => {
+  try {
+    const { mobileNumber } = req.body;
+    if (!mobileNumber) {
+      return res.status(400).json({ error: "Mobile number is required" });
+    }
+
+    const result = await sendLoginOtpService(mobileNumber);
+    if (result.success) {
+      return res.status(200).json({ success: true, message: result.message });
+    } else {
+      return res.status(400).json({ error: result.error });
+    }
+  } catch (error) {
+    console.error("Error in sendLoginOtp controller:", error);
+    return res.status(500).json({ error: error.message || "Internal Server Error" });
+  }
+};
+
+// Controller to verify OTP and log in
+const loginWithOtp = async (req, res) => {
+  try {
+    const { mobileNumber, otp } = req.body;
+    if (!mobileNumber || !otp) {
+      return res.status(400).json({ error: "Mobile number and OTP are required" });
+    }
+
+    const result = await loginWithOtpService(mobileNumber, otp);
+    if (result.success) {
+      return res.status(200).json({
+        success: true,
+        message: result.message,
+        token: result.token,
+        user: result.user,
+        orders: result.orders,
+      });
+    } else {
+      return res.status(401).json({ error: result.error });
+    }
+  } catch (error) {
+    console.error("Error in loginWithOtp controller:", error);
+    return res.status(500).json({ error: error.message || "Internal Server Error" });
+  }
+};
+
 
 // Controller function to get all users
 const getUsers = async (req, res) => {
@@ -143,4 +194,14 @@ const getOneUser = async (req, res) => {
 
 
 // Export the controller functions for use in routes
-export { createUser, loginUser, updateUserById, getUsers, deleteUser, getOneUser };
+export {
+  createUser,
+  loginUser,
+  sendLoginOtp,
+  loginWithOtp,
+  updateUserById,
+  getUsers,
+  deleteUser,
+  getOneUser,
+};
+

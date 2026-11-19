@@ -1,7 +1,9 @@
 import UserModel from "../models/userModel.js";
 import bcrypt from 'bcrypt';
-import jwt from 'jsonwebtoken'
+import jwt from 'jsonwebtoken';
 import OrderModel from "../models/orderModel.js";
+import { generateAndSendOtpService, verifyOtpService } from "./smsService.js";
+
 
 const createUserService = async (userData) => {
   try {
@@ -82,6 +84,57 @@ const loginService = async (loginData) => {
   }
 };
 
+const sendLoginOtpService = async (mobileNumber) => {
+  try {
+    const cleanNumber = String(mobileNumber).replace(/[^0-9]/g, "").slice(-10);
+    if (cleanNumber.length !== 10) {
+      throw new Error("Please provide a valid 10-digit mobile number");
+    }
+
+    const result = await generateAndSendOtpService(cleanNumber);
+    return { success: true, message: result.message };
+  } catch (error) {
+    console.error("Error in sendLoginOtpService:", error);
+    return { success: false, error: error.message || "Failed to send login OTP" };
+  }
+};
+
+const loginWithOtpService = async (mobileNumber, otp) => {
+  try {
+    const cleanNumber = String(mobileNumber).replace(/[^0-9]/g, "").slice(-10);
+    
+    // Verify OTP using existing OTP verification service
+    await verifyOtpService(cleanNumber, otp);
+
+    // Look up user
+    let user = await UserModel.findOne({ mobileNumber: cleanNumber });
+
+    // Find orders where createdBy matches mobileNumber
+    const orders = await OrderModel.find({
+      'productDetails.createdBy': cleanNumber,
+    });
+
+    // Generate token
+    const token = jwt.sign(
+      { userId: cleanNumber, role: user ? user.role : 'customer' },
+      process.env.JWT_SECRET_KEY,
+      { expiresIn: '1d' }
+    );
+
+    return {
+      success: true,
+      message: 'Login successful',
+      token,
+      user: user || { mobileNumber: cleanNumber, role: 'customer' },
+      orders,
+    };
+  } catch (error) {
+    console.error("Error in loginWithOtpService:", error);
+    return { success: false, error: error.message || "Failed to login with OTP" };
+  }
+};
+
+
 
 const getUsersService = async () => {
   try {
@@ -160,4 +213,14 @@ const getOneUserService = async (userId) => {
 
 
 
-export { createUserService, loginService, getUsersService, updateUserServiceById, deleteUserService, getOneUserService }
+export {
+  createUserService,
+  loginService,
+  sendLoginOtpService,
+  loginWithOtpService,
+  getUsersService,
+  updateUserServiceById,
+  deleteUserService,
+  getOneUserService,
+};
+

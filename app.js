@@ -9,6 +9,8 @@ import userRoutes from "./routers/userRoutes.js";
 import enquiryRoutes from "./routers/enquiryRoutes.js";
 import preOrderRoutes from "./routers/preOrderRoutes.js";
 import customerRoutes from "./routers/customerRoutes.js";
+import customerAuthRoutes from "./routers/customerAuthRouter.js";
+import customerAccountRoutes from "./routers/customerAccountRouter.js";
 
 dotenv.config();
 const corsOptions = {
@@ -37,7 +39,12 @@ app.use("/order", orderRoute)
 app.use("/product", adminRoutes)
 app.use('/user', userRoutes)
 app.use('/pre', preOrderRoutes)
-app.use('/customer',customerRoutes)
+app.use('/customer', customerRoutes)
+
+// Dedicated customer authentication and account APIs
+app.use('/api/user-auth', customerAuthRoutes)
+app.use('/user-auth', customerAuthRoutes)
+app.use('/api/user', customerAccountRoutes)
 
 app.listen(port, () => {
   console.log(`server started at port number  ${port}`)

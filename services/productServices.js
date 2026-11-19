@@ -151,3 +151,110 @@ export const getApprovedProductService = async () => {
         throw error;
     }
 };
+
+export const bulkAddProductsService = async (productsData, createdByMobile = "0000000000") => {
+    try {
+        if (!Array.isArray(productsData) || productsData.length === 0) {
+            throw new Error("No products provided for import");
+        }
+
+        const preparedProducts = [];
+        const errors = [];
+
+        for (let i = 0; i < productsData.length; i++) {
+            const row = productsData[i];
+            const rowNum = i + 1;
+
+            const productName = String(row.productName || row["Product Name"] || "").trim();
+            if (!productName) {
+                errors.push(`Row ${rowNum}: Product Name is required`);
+                continue;
+            }
+
+            const category = String(row.productCategory || row["Product Category"] || "OTHERS").trim();
+            const catCode = category.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 4) || "PROD";
+            const generatedId = `TM_${catCode}_${Date.now()}_${i + 1}`;
+            const productId = String(row.productId || row["Product ID"] || generatedId).trim();
+
+            let imageURL = [];
+            const rawImage = row.imageURL || row.image || row["Image URL"] || row["Image"];
+            if (Array.isArray(rawImage)) {
+                imageURL = rawImage;
+            } else if (typeof rawImage === "string" && rawImage.trim()) {
+                imageURL = rawImage.split(/[,;\n]/).map(u => u.trim()).filter(Boolean);
+            }
+            if (imageURL.length === 0) {
+                imageURL = ["https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=600&auto=format&fit=crop"];
+            }
+
+            const parseBoolean = (val, defaultVal = false) => {
+                if (typeof val === "boolean") return val;
+                if (typeof val === "string") {
+                    const lower = val.toLowerCase().trim();
+                    if (["true", "yes", "1", "approved"].includes(lower)) return true;
+                    if (["false", "no", "0"].includes(lower)) return false;
+                }
+                if (typeof val === "number") return val === 1;
+                return defaultVal;
+            };
+
+            const offerPrice = Number(row.offerPrice || row["Offer Price"]) || 0;
+            const mrp = Number(row.mrp || row["MRP"] || row["Mrp"]) || offerPrice;
+            const stock = Number(row.availableStockQty || row["Available Stock Quantity"] || row["Stock"]) || 0;
+            const weight = Number(row.packetweight || row["Packet Weight"] || row["Weight"]) || 0;
+
+            const productDoc = {
+                productId: productId,
+                header: String(row.header || category || productName).trim(),
+                productCategory: category,
+                otherCategory: String(row.otherCategory || row["Other Category"] || "").trim(),
+                productName: productName,
+                productType: String(row.productType || row["Product Type"] || category).trim(),
+                productBrand: String(row.productBrand || row["Product Brand"] || "Tekisky").trim(),
+                availableStockQty: stock,
+                mrp: mrp,
+                offerPrice: offerPrice,
+                tekiskyPrice: String(row.tekiskyPrice || row["Tekisky Price"] || offerPrice),
+                packetweight: weight,
+                unitOfMeasure: String(row.unitOfMeasure || row["Unit Of Measure"] || "Piece").trim(),
+                description: String(row.description || row["Description"] || productName).trim(),
+                createdBy: String(row.createdBy || createdByMobile || "0000000000").trim(),
+                imageURL: imageURL,
+                manufactureDate: String(row.manufactureDate || row["Manufacture Date"] || "").trim(),
+                expiryDate: String(row.expiryDate || row["Expiry Date"] || "").trim(),
+                sellerInformation: String(row.sellerInformation || row["Seller Information"] || "Tekisky Mart").trim(),
+                approved: parseBoolean(row.approved, true),
+                dealOfDay: parseBoolean(row.dealOfDay, false),
+                size: String(row.size || row["Size"] || "").trim(),
+                color: String(row.color || row["Color"] || "").trim(),
+                material: String(row.material || row["Material"] || "").trim(),
+            };
+
+            preparedProducts.push(productDoc);
+        }
+
+        if (preparedProducts.length === 0) {
+            throw new Error(`No valid products found in file. ${errors.join(", ")}`);
+        }
+
+        const inserted = [];
+        for (const prod of preparedProducts) {
+            const saved = await ProductModel.findOneAndUpdate(
+                { productId: prod.productId },
+                { $set: prod },
+                { upsert: true, new: true, setDefaultsOnInsert: true }
+            );
+            inserted.push(saved);
+        }
+
+        return {
+            success: true,
+            count: inserted.length,
+            errors: errors,
+            products: inserted,
+        };
+    } catch (error) {
+        console.error("Error in bulkAddProductsService:", error);
+        throw error;
+    }
+};
