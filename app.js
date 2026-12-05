@@ -2,6 +2,8 @@ import express from "express"
 import dotenv from "dotenv"
 import cors from "cors"
 import morgan from "morgan";
+import path from "path";
+import { fileURLToPath } from "url";
 import { dbConnect } from "./db/dbConnect.js"
 import orderRoute from "./routers/orderRouter.js";
 import adminRoutes from "./routers/productRoutes.js"
@@ -31,7 +33,11 @@ let dbname = process.env.DBNAME
 const port = process.env.PORT
 dbConnect(dburl, dbname)
 
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
 app.use(express.json())
+app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 
  
 app.use('/client', enquiryRoutes)

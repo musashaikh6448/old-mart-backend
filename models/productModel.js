@@ -21,6 +21,11 @@ const productSchema = new mongoose.Schema(
     expiryDate: { type: String, trim: true },
     sellerInformation: { type: String },
     approved: { type: Boolean, required: true, default: false },
+    approvalStatus: {
+      type: String,
+      enum: ["pending", "approved", "rejected"],
+      default: "pending",
+    },
     dealOfDay: { type: Boolean, default: false },
     tekiskyPrice: { type: String },
     // New fields for clothing
