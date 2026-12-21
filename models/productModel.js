@@ -1,5 +1,19 @@
 import mongoose from "mongoose";
 
+const variantSchema = new mongoose.Schema(
+  {
+    variantId: { type: String, required: true, trim: true },
+    label: { type: String, required: true, trim: true },
+    attributes: { type: mongoose.Schema.Types.Mixed, default: {} },
+    price: { type: Number, required: true, min: 0 },
+    mrp: { type: Number, min: 0 },
+    stock: { type: Number, required: true, default: 0, min: 0 },
+    enabled: { type: Boolean, default: true },
+    sku: { type: String, trim: true },
+  },
+  { _id: true }
+);
+
 const productSchema = new mongoose.Schema(
   {
     productId: { type: String, required: true, unique: true, trim: true },
@@ -32,6 +46,7 @@ const productSchema = new mongoose.Schema(
     size: { type: String, trim: true },
     color: { type: String, trim: true },
     material: { type: String, trim: true },
+    variants: { type: [variantSchema], default: [] },
   },
   { timestamps: true }
 );

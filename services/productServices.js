@@ -1,5 +1,9 @@
 
 import ProductModel from "../models/productModel.js";
+import {
+    parsePerfumeVariantsFromDescription,
+    parseVariantsInput,
+} from "../utils/variantHelpers.js";
 
 
 const generateProductId = () => {
@@ -27,13 +31,36 @@ export const addProductSerivce = async (data, imageUrl) => {
     try {
         const isApproved = data.approved === true || String(data.approved).toLowerCase() === "true";
         const approvalStatus = data.approvalStatus || (isApproved ? "approved" : "pending");
-        const newProduct = new ProductModel({
+
+        let parsedVariants = parseVariantsInput(data.variants, data);
+        if (
+            parsedVariants.length === 0 &&
+            String(data.productCategory || "").trim().toUpperCase() === "PERFUMES"
+        ) {
+            parsedVariants = parsePerfumeVariantsFromDescription(data);
+        }
+
+        const totalVariantStock =
+            parsedVariants.length > 0
+                ? parsedVariants
+                      .filter((v) => v.enabled !== false)
+                      .reduce((sum, v) => sum + Number(v.stock || 0), 0)
+                : null;
+
+        const payload = {
             ...data,
             approved: approvalStatus === "approved",
             approvalStatus,
             imageURL: imageUrl,
             productId: productId,
-        });
+            variants: parsedVariants,
+        };
+
+        if (totalVariantStock !== null) {
+            payload.availableStockQty = totalVariantStock;
+        }
+
+        const newProduct = new ProductModel(payload);
 
         const savedProduct = await newProduct.save();
         console.log(savedProduct)
@@ -92,6 +119,16 @@ export const productUpdateService = async (id, updatedData) => {
             dataToUpdate.imageURL = dataToUpdate.imageURL.filter(
                 (url) => typeof url === "string" && url.trim() && !url.startsWith("blob:")
             );
+        }
+
+        if (dataToUpdate.variants !== undefined) {
+            const parsedVariants = parseVariantsInput(dataToUpdate.variants, dataToUpdate);
+            dataToUpdate.variants = parsedVariants;
+            if (parsedVariants.length > 0) {
+                dataToUpdate.availableStockQty = parsedVariants
+                    .filter((v) => v.enabled !== false)
+                    .reduce((sum, v) => sum + Number(v.stock || 0), 0);
+            }
         }
 
         const updatedProduct = await ProductModel.findByIdAndUpdate(
@@ -462,6 +499,18 @@ export const bulkAddProductsService = async (
                 false
             );
 
+            const rawVariants = getRowValue(row, ["variants", "variantOptions"]);
+            let variants = parseVariantsInput(rawVariants, { mrp, offerPrice });
+            const descriptionText = String(getRowValue(row, ["description", "desc"]) || productName).trim();
+            if (variants.length === 0 && category.toUpperCase() === "PERFUMES") {
+                variants = parsePerfumeVariantsFromDescription({
+                    description: descriptionText,
+                    availableStockQty: stock,
+                    mrp,
+                    offerPrice,
+                });
+            }
+
             const productDoc = {
                 productId,
                 header: String(getRowValue(row, ["header"]) || category || productName).trim(),
@@ -476,7 +525,7 @@ export const bulkAddProductsService = async (
                 tekiskyPrice: String(getRowValue(row, ["tekiskyPrice"]) ?? offerPrice),
                 packetweight: weight,
                 unitOfMeasure: String(getRowValue(row, ["unitOfMeasure", "unit"]) || "Piece").trim(),
-                description: String(getRowValue(row, ["description", "desc"]) || productName).trim(),
+                description: descriptionText,
                 createdBy: String(getRowValue(row, ["createdBy"]) || createdByMobile || "0000000000").trim(),
                 imageURL,
                 manufactureDate: String(getRowValue(row, ["manufactureDate", "mfgDate"]) || "").trim(),
@@ -488,6 +537,7 @@ export const bulkAddProductsService = async (
                 size: String(getRowValue(row, ["size"]) || "").trim(),
                 color: String(getRowValue(row, ["color"]) || "").trim(),
                 material: String(getRowValue(row, ["material"]) || "").trim(),
+                ...(variants.length > 0 ? { variants } : {}),
             };
 
             preparedProducts.push(productDoc);

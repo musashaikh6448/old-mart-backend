@@ -207,9 +207,10 @@ export const addOrder = async (req, res) => {
       });
     } else {
       // Respond with error message if order was not successfully saved
-      res
-        .status(400)
-        .json({ success: false, message: "Error while adding the order" });
+      res.status(400).json({
+        success: false,
+        message: status.message || "Error while adding the order",
+      });
     }
   } catch (error) {
     // Log and respond with error message if an error occurs

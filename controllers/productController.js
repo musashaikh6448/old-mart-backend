@@ -72,10 +72,9 @@ const saveImageWithFallback = async (file, req) => {
 export const addProduct = async (req, res) => {
   try {
     if (req.files && req.files.length > 0) {
-      const imageProducts = await Promise.all(
-        req.files.map((file) => uploadFile(file))
+      const uploadedImagesUrl = await Promise.all(
+        req.files.map((file) => saveImageWithFallback(file, req))
       );
-      const uploadedImagesUrl = imageProducts.map((file) => file.Location);
 
       const status = await addProductSerivce(req.body, uploadedImagesUrl);
 
