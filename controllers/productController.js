@@ -283,7 +283,14 @@ export const getCategories = async (req, res) => {
 
 export const getApprovedProduct = async (req, res) => {
   try {
-    const approvedProduct = await getApprovedProductService();
+    const approvedProduct = await getApprovedProductService({
+      search: req.query?.search,
+      view: req.query?.view,
+    });
+
+    if (!req.query?.search) {
+      res.set("Cache-Control", "public, max-age=30, stale-while-revalidate=120");
+    }
 
     res.status(200).json({
       success: true,

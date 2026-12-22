@@ -51,6 +51,9 @@ const productSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+productSchema.index({ approved: 1, productCategory: 1 });
+productSchema.index({ approved: 1, dealOfDay: -1 });
+
 const ProductModel = mongoose.model("Product", productSchema);
 
 export default ProductModel;

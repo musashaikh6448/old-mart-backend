@@ -26,6 +26,13 @@ const generateProductId = () => {
 
 
 
+const APPROVED_CACHE_TTL_MS = 30 * 1000;
+const approvedCacheByView = new Map();
+
+export const invalidateApprovedProductsCache = () => {
+    approvedCacheByView.clear();
+};
+
 export const addProductSerivce = async (data, imageUrl) => {
     const productId = await generateProductId();
     try {
@@ -63,6 +70,7 @@ export const addProductSerivce = async (data, imageUrl) => {
         const newProduct = new ProductModel(payload);
 
         const savedProduct = await newProduct.save();
+        invalidateApprovedProductsCache();
         console.log(savedProduct)
         return 'successfull';
     } catch (error) {
@@ -136,6 +144,7 @@ export const productUpdateService = async (id, updatedData) => {
             dataToUpdate,
             { new: true, runValidators: true }
         );
+        invalidateApprovedProductsCache();
         return updatedProduct;
     } catch (error) {
         console.error('Error in updating the product:', error);
@@ -160,6 +169,7 @@ export const updateProductApprovalService = async (id, approvalStatus) => {
         { new: true, runValidators: true }
     );
 
+    invalidateApprovedProductsCache();
     return updatedProduct;
 };
 
@@ -174,6 +184,7 @@ export const updateProductDealOfDayService = async (id, dealOfDay) => {
         { new: true, runValidators: true }
     );
 
+    invalidateApprovedProductsCache();
     return updatedProduct;
 };
 
@@ -182,6 +193,7 @@ export const productDeleteService = async (id) => {
     try {
         // Fetch all products from the database using Mongoose
         const products = await ProductModel.findByIdAndDelete({ _id: id });
+        invalidateApprovedProductsCache();
         return products; // Return the fetched products
     } catch (error) {
         // Handle any errors that occur during the retrieval
@@ -238,12 +250,65 @@ export const getCategoriesService = async () => {
 };
 
 
-export const getApprovedProductService = async () => {
+export const getApprovedProductService = async (options = {}) => {
     try {
-        let approvedProducts = await ProductModel.find({ approved: true });
-        if (!approvedProducts || approvedProducts.length === 0) {
-            approvedProducts = await ProductModel.find();
+        const searchTerm = String(options.search || "").trim();
+        const isCatalogView = String(options.view || "").trim().toLowerCase() === "catalog";
+        const projection = isCatalogView
+            ? "-description -sellerInformation -createdAt -updatedAt -__v"
+            : "-__v";
+
+        if (searchTerm) {
+            const escaped = searchTerm.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+            const regex = new RegExp(escaped, "i");
+            let searchResults = await ProductModel.find({
+                approved: true,
+                $or: [
+                    { productName: regex },
+                    { productCategory: regex },
+                    { productBrand: regex },
+                    { productType: regex },
+                ],
+            })
+                .select(projection)
+                .limit(25)
+                .lean();
+
+            if (!searchResults || searchResults.length === 0) {
+                searchResults = await ProductModel.find({
+                    $or: [
+                        { productName: regex },
+                        { productCategory: regex },
+                        { productBrand: regex },
+                        { productType: regex },
+                    ],
+                })
+                    .select(projection)
+                    .limit(25)
+                    .lean();
+            }
+            return searchResults;
         }
+
+        const cacheKey = isCatalogView ? "catalog" : "full";
+        const cached = approvedCacheByView.get(cacheKey);
+        if (cached && Date.now() - cached.ts < APPROVED_CACHE_TTL_MS) {
+            return cached.data;
+        }
+
+        let approvedProducts = await ProductModel.find({ approved: true })
+            .select(projection)
+            .lean();
+        if (!approvedProducts || approvedProducts.length === 0) {
+            approvedProducts = await ProductModel.find()
+                .select(projection)
+                .lean();
+        }
+
+        approvedCacheByView.set(cacheKey, {
+            ts: Date.now(),
+            data: approvedProducts,
+        });
         return approvedProducts;
     } catch (error) {
         console.error(error.message);
@@ -558,6 +623,7 @@ export const bulkAddProductsService = async (
             inserted.push(saved);
         }
 
+        invalidateApprovedProductsCache();
         return {
             success: true,
             count: inserted.length,

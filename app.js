@@ -31,13 +31,27 @@ app.use(morgan('tiny'))
 let dburl = process.env.DBURL
 let dbname = process.env.DBNAME
 const port = process.env.PORT
-dbConnect(dburl, dbname)
+
+// Warm DB connection in background on startup, and ensure serverless invocations await it cleanly
+dbConnect(dburl, dbname).catch(() => {});
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 app.use(express.json())
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
+
+app.use(async (req, res, next) => {
+  try {
+    await dbConnect(dburl, dbname);
+    next();
+  } catch (err) {
+    res.status(503).json({
+      success: false,
+      message: "Database connection unavailable. Please try again shortly.",
+    });
+  }
+});
 
  
 app.use('/client', enquiryRoutes)
@@ -52,6 +66,10 @@ app.use('/api/user-auth', customerAuthRoutes)
 app.use('/user-auth', customerAuthRoutes)
 app.use('/api/user', customerAccountRoutes)
 
-app.listen(port, () => {
-  console.log(`server started at port number  ${port}`)
-})
+if (!process.env.VERCEL) {
+  app.listen(port, () => {
+    console.log(`server started at port number  ${port}`)
+  })
+}
+
+export default app;
